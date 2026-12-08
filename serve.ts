@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { run } from 'kehikot-module-protocol/run'
 
-import { BUILD, answer, stream } from './doors.ts'
+import { BUILD, answerAll, stream } from './doors.ts'
 import { ID, MANIFEST, PREFERRED_PORT } from './manifest.ts'
 import { TICKET, terminalSockets } from './shell.ts'
 
@@ -33,7 +33,7 @@ const running = await run({
   prefer: PREFERRED_PORT,
   dir: import.meta.dirname,
   manifest: MANIFEST,
-  answer,
+  answer: answerAll,
   stream,
   build: BUILD,
   ticket: TICKET,

@@ -56,9 +56,29 @@ The premise was right and the conclusion was not, once `projectPath` — a
 directory — was on the wire; `manifest.ts` keeps the original argument beside
 the new one.
 
+### A shell per space
+
+A module's state belongs to the space, not the kehikko (protocol 2.133.0), and a
+terminal's state is its shell. Each space of a project has its own shell, keyed
+by the protocol's instance key (`instanceKeyOf`) beside the project, the same way
+for every space — the root space, the whole project, included. Swapping a
+space's kehikko shows the same shell; moving to another space shows that one's,
+and closes nothing.
+
+A space's shell opens in the space's own work folder: the worktree the host
+made for it in the project's repository, or for the nearest space above it that
+has one, else the project's folder. Only the host knows those, so the page asks
+this module's server (`GET /api/folder`, ticketed; `folder.ts`), which asks the
+host (`checkouts.list`, under `uses: ['checkouts:read']`). The answer is kept
+for the life of the page.
+
+The root space's shell is the project's shell, the one every shell was before.
+From any space, the header's **Project shell** switch shows it, and switching
+back shows the space's again; neither is closed.
+
 When a session ends: with the page (every pty lives exactly as long as its
 socket, as it always did); when its shell exits and you move on; or when more
-than `MOST_KEPT` (eight) have been opened and it is the least recently shown —
+than `MOST_KEPT` (twelve) have been opened and it is the least recently shown —
 which is announced on the trace rather than done silently, and is the line that
 keeps "one per project, forever" from being a process leak. Nothing here
 survives a reload; that would be a different, larger change, and it is written

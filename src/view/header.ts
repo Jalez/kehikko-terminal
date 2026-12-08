@@ -12,15 +12,23 @@ export interface HeaderState {
   why: string | null
   /** The host draws a footer, which then carries `why`. */
   drawsFooter: boolean
+  /**
+   * In a space (protocol 2.133.0: a shell per space): whether the project's shell is on screen instead of
+   * the space's. Null or absent at the root, whose shell is the project's: no Project shell is offered.
+   */
+  project?: boolean | null
 }
 
+/** The header's Project shell: the project's shell on screen in a space, instead of the space's own. */
+export const PROJECT_SHELL = 'project-shell'
+
 /**
- * The header: one Run item. With no shell yet, or a cover over the page, there is nothing to offer and
- * none is declared. A function of its own so `dev/rows.ts` states the same rows `kehikot-check-rows` reads.
+ * The header: one Run item, and in a space the Project shell switch. With no shell yet, or a cover over
+ * the page, there is nothing to offer and none is declared. A function of its own so `dev/rows.ts` states the same rows `kehikot-check-rows` reads.
  */
-export function headerItems({ shell, dead, relocated, why, drawsFooter }: HeaderState): HeaderItemInput[] {
+export function headerItems({ shell, dead, relocated, why, drawsFooter, project = null }: HeaderState): HeaderItemInput[] {
   if (!shell) return []
-  return [
+  const items: HeaderItemInput[] = [
     {
       kind: 'run',
       id: 'new-shell',
@@ -35,4 +43,7 @@ export function headerItems({ shell, dead, relocated, why, drawsFooter }: Header
       confirm: !dead && relocated,
     },
   ]
+  /* Existing project-wide shells stay reachable from a space: one switch, which closes nothing. */
+  if (project !== null) items.push({ kind: 'toggle', id: PROJECT_SHELL, label: 'Project shell', icon: 'folder', checked: project })
+  return items
 }

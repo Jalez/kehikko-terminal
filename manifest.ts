@@ -84,12 +84,12 @@ export const PREFERRED_PORT = 7920
  *
  * ## What is declared, and the longer list of what is not
  *
- * - **`uses: []`.** This module asks the host for nothing. Everything on screen
- *   is a pty on this machine, and there is no question a host could answer that
- *   would change what a shell does. A module that declared capabilities it never
- *   exercised would be asking for permission it had no use for. Following the
- *   project is READING the context, not asking for anything, and the protocol
- *   is explicit that reading a context is not a capability.
+ * - **`uses: ['checkouts:read']`.** The one question this module asks the host,
+ *   from its server: which worktree the host made for the space on screen
+ *   (`checkouts.list`, protocol 2.127.0), because a space's shell opens in the
+ *   space's own work folder (protocol 2.133.0, `folder.ts`). Everything else on
+ *   screen is a pty on this machine. Following the project and the space is
+ *   READING the context, not asking for anything.
  * - **`prompt: false`.** A prompt is standing instructions somebody writes FOR
  *   a module, and it earns its place when the module has a decision it would
  *   make differently having read them. This one has no decisions: it runs the
@@ -152,7 +152,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   entry: '/app',
   /* What its content belongs to (protocol 2.29.0): one mode per scope, the default first. */
   modes: [
-    { id: 'terminal', label: 'Terminal', scope: 'project', scopeSays: 'shells in this project’s folder, whatever epic is open' },
+    { id: 'terminal', label: 'Terminal', scope: 'project', scopeSays: 'a shell per space, in the space’s own work folder' },
   ],
   extensions: { emits: [], consumes: [] },
   /* Its shells run in its own process, so a restart of it ends them (protocol 2.33.0): a host does
@@ -166,7 +166,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   partless: 'A shell: nothing in it belongs to an epic.',
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: [],
+    uses: ['checkouts:read'],
     storage: true,
     prompt: false,
   },

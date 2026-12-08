@@ -1,4 +1,9 @@
+import { isAbsolute } from 'node:path'
+
+import { LIMITS, SPACE_ID } from 'kehikot-module-protocol'
 import { establishBuild, events, refuseTicket, type Reply, type Stream } from 'kehikot-module-protocol/serve'
+
+import { spaceFolder } from './folder.ts'
 
 import { MANIFEST } from './manifest.ts'
 import { TICKET } from './shell.ts'
@@ -178,4 +183,33 @@ export const stream: Stream = (method, path, query, emit, ticket) => {
       pageLeft()
     },
   }
+}
+
+/** Where the page asks for a space's work folder (protocol 2.133.0: a shell per space). */
+export const FOLDER_PATH = '/api/folder'
+
+/**
+ * Every door: `answer` above, and the one that has to wait on the host. A space's shell opens in the
+ * space's own work folder (`folder.ts`), which only the host knows (`checkouts.list`), so the page asks
+ * here with `project` (the absolute folder the context named) and `space` (its ids, joined by `/`).
+ * Ticketed: the answer names folders on this machine. `folder` is null for the project's own folder.
+ */
+export function answerAll(
+  method: string,
+  path: string,
+  query: URLSearchParams = new URLSearchParams(),
+  body: Record<string, unknown> | null = null,
+  ticket: string | null = null,
+  lookup: typeof spaceFolder = spaceFolder,
+): Reply | null | Promise<Reply> {
+  if (path !== FOLDER_PATH) return answer(method, path, query, body, ticket)
+  if (method !== 'GET') return { status: 405, body: { ok: false, error: `${path} answers GET, and this was a ${method}.` } }
+  const refused = refuseTicket(ticket, TICKET, NO_TICKET)
+  if (refused) return refused
+  const project = query.get('project') ?? ''
+  const space = (query.get('space') ?? '').split('/').filter(Boolean)
+  if (!isAbsolute(project) || space.length > LIMITS.SPACE_DEPTH || !space.every((id) => SPACE_ID.test(id))) {
+    return { status: 400, body: { ok: false, error: 'Ask with project, an absolute folder, and space, its ids joined by /.' } }
+  }
+  return lookup(project, space).then((folder) => ({ status: 200, body: { ok: true, folder } }))
 }
