@@ -6,10 +6,11 @@ import { COVER_WORDS, Cover, TRY_AGAIN, coverFor, useHost, useServerStanding, ty
 import { TerminalView, type Standing } from './view/terminal-view.tsx'
 import { findSlot, type FindSlot } from 'kehikot-module-protocol/client/find'
 import { FOOTER_DISMISS_RENAMED, FOOTER_TRY_AGAIN, footerItems } from './view/footer.ts'
-import { headerItems } from './view/header.ts'
+import { PROJECT_SHELL, headerItems } from './view/header.ts'
 import type { ShellStatus } from './view/status-frame.ts'
-import { NOTHING_HELD, dismiss, forget, label, moved, restart, show, wanted, type Held } from './view/sessions.ts'
+import { NOTHING_HELD, dismiss, forget, label, moved, restart, show, spaceOf, wanted, type Held } from './view/sessions.ts'
 import { note, seen } from './view/trace.ts'
+import { useSpaceFolders, type FolderOf } from './view/space-folder.ts'
 import { Button } from '@/components/ui/button'
 import { HeaderFallback, headerDrawn, rememberHeaderDrawn } from '@/header-fallback'
 
@@ -20,6 +21,10 @@ import { HeaderFallback, headerDrawn, rememberHeaderDrawn } from '@/header-fallb
 type Press = (press: { item: string; value?: string | boolean; place?: 'header' | 'footer' }) => string | boolean | void
 
 const ID = 'kehikot.terminal'
+/** No space: the whole project. */
+const NO_SPACE: readonly string[] = []
+/** Every space in the project's folder: `Shells` with nothing to ask. */
+const PROJECT_FOLDER: FolderOf = () => null
 /** What the shared sentences call this module. */
 const NAME = 'Terminal'
 
@@ -89,7 +94,7 @@ export function App() {
   const finder = useMemo(findSlot, [])
   /* Whether a host has ever pressed a header item: such a host draws the header, and this page draws none of its own. */
   const [drawn, setDrawn] = useState(headerDrawn)
-  const { where, projectPath, projectId, theme, header, footer, drawsFooter, covered, findResult, ready } = useHost(ID, {
+  const { where, context, projectPath, projectId, theme, header, footer, drawsFooter, covered, findResult, ready } = useHost(ID, {
     /* The host's find bar (protocol 2.69.0): the session on screen searches its screen and scrollback
        (`xtermFind`, protocol 2.74.0, set in the slot by `TerminalView`). No session on screen is nothing to search. */
     onFind: finder.onFind,
@@ -138,11 +143,13 @@ export function App() {
   const server = useServerStanding()
   const cover = coverFor({ where, projectPath, server }, {})
 
-  return <Shells theme={theme} where={where} projectPath={projectPath} projectId={projectId} cover={cover} header={header} presses={presses} drawn={where === 'hosted' && drawn} footer={footer} drawsFooter={where === 'hosted' && drawsFooter === true} covered={covered} finder={finder} onFound={findResult} onDrawn={ready} />
+  /* The space on screen and where its work folder is asked for (protocol 2.133.0: a shell per space; `view/sessions.ts`). */
+  const folderOf = useSpaceFolders(where === 'hosted' ? projectPath : null)
+  return <Shells theme={theme} where={where} projectPath={projectPath} projectId={projectId} space={spaceOf(context)} instance={context?.instance ?? null} folderOf={folderOf}cover={cover} header={header} presses={presses} drawn={where === 'hosted' && drawn} footer={footer} drawsFooter={where === 'hosted' && drawsFooter === true} covered={covered} finder={finder} onFound={findResult} onDrawn={ready} />
 }
 
 /**
- * One shell per project, and the one the canvas is about on screen.
+ * One shell per space of a project (protocol 2.133.0), and the one the canvas is about on screen.
  *
  * Separate from `App` so that it can be rendered in a test with the canvas's
  * answers handed in as props, rather than faked through a `postMessage`
@@ -175,6 +182,9 @@ export function Shells({
   where,
   projectPath,
   projectId = null,
+  space = NO_SPACE,
+  instance = null,
+  folderOf = PROJECT_FOLDER,
   cover = null,
   header,
   presses,
@@ -204,6 +214,15 @@ export function Shells({
    * it, so the same id at a new `projectPath` is the same project whose folder was renamed or moved.
    */
   projectId?: string | null
+  /** The space the canvas stands in, by ids (`[]`, the default, for the whole project). */
+  space?: readonly string[]
+  /** The instance the host said this context is for (protocol 2.133.0), or null from an older host. */
+  instance?: { key: string } | null
+  /**
+   * A space's work folder (`useSpaceFolders`): `undefined` while it is asked for, null for the project's
+   * folder. Default: every space in the project's folder, as a test that asks nothing has it.
+   */
+  folderOf?: FolderOf
   /** The shared not-ready state — waiting, server down, page stale — or none. */
   cover?: CoverState | null
   /** Declare the header items, whole (`kehikot.header`). Absent in a test that draws no header. */
@@ -224,6 +243,18 @@ export function Shells({
   covered?: Covered
 }) {
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
+  /*
+   * The spaces in which the person chose the project's shell (the header's Project shell), by instance
+   * key. Only the page's: a choice of what is on screen, which a reload forgets with the shells.
+   */
+  const [toProject, setToProject] = useState<ReadonlySet<string>>(() => new Set())
+  const spaceKey = space.join('/')
+  const here = instance?.key ?? spaceKey
+  const projectShell = toProject.has(here)
+  /* What is on screen: this space's instance, or with Project shell the root space's — the same rule for both. */
+  const shownSpace = projectShell ? NO_SPACE : space
+  const shownKey = shownSpace.join('/')
+  const folder = folderOf(shownSpace)
 
   /**
    * Each session's standing, by label, so the dead bar can be drawn for the
@@ -266,7 +297,17 @@ export function Shells({
    * somebody reads as "it happened twice".
    */
   useEffect(() => {
-    const want = wanted(where, { projectPath, projectId })
+    const want = wanted(
+      where,
+      {
+        projectPath,
+        projectId,
+        /* The host's instance is the space's; Project shell's is the root space's, made from its (empty) path. */
+        instance: projectShell ? null : instance,
+        space: shownKey ? { path: shownKey.split('/').map((id) => ({ id })) } : null,
+      },
+      folder,
+    )
     if (!want) return
     if (decided.current && decided.current.key === want.key && decided.current.at === want.at) return
     decided.current = want
@@ -290,7 +331,7 @@ export function Shells({
     if (shown.relinked) {
       note(`the project's folder moved from ${shown.relinked.from} to ${shown.relinked.to}; keeping its shell, the next one opens there`)
     } else note(
-      `the canvas is about ${want.at ?? 'no project'}; ${fresh ? 'opening a shell there' : 'showing its shell'} (${
+      `the canvas is about the space ${shownKey || '(the whole project)'} in ${want.at ?? 'no project'}; ${fresh ? 'opening a shell there' : 'showing its shell'} (${
         shown.held.sessions.length
       } held)`,
     )
@@ -301,7 +342,7 @@ export function Shells({
     }
     seen.holding(shown.held.sessions.length)
     setHeld(shown.held)
-  }, [where, projectPath, projectId])
+  }, [where, projectPath, projectId, instance?.key, shownKey, folder, projectShell])
 
   const current = held.sessions.find((s) => s.key === held.shown?.key) ?? null
   /* Drawn without a shell (protocol 2.70.0): the words of a cover, and nothing to wait for. */
@@ -351,6 +392,21 @@ export function Shells({
   }
   const dismissRef = useRef(dismissRenamed)
   dismissRef.current = dismissRenamed
+  /* Project shell, in a space: the project's shell on screen instead of the space's, or back. Neither is closed. */
+  const toggleProject = (value: unknown): string | true => {
+    if (!spaceKey) return 'This is the project’s shell already.'
+    const on = typeof value === 'boolean' ? value : !projectShell
+    note(on ? `somebody showed the project's shell in the space ${spaceKey}` : `somebody showed the space ${spaceKey}'s own shell again`)
+    setToProject((before) => {
+      const next = new Set(before)
+      if (on) next.add(here)
+      else next.delete(here)
+      return next
+    })
+    return true
+  }
+  const toggleRef = useRef(toggleProject)
+  toggleRef.current = toggleProject
 
   /*
    * The header: one Run item, declared again only when it is a different item — the shell ending,
@@ -358,9 +414,9 @@ export function Shells({
    * cover over the page, there is nothing to offer and none is declared.
    */
   const items = useMemo<HeaderItemInput[]>(
-    () => headerItems({ shell: Boolean(current), dead, relocated, why: standing?.at === 'closed' ? standing.why : null, drawsFooter }),
+    () => headerItems({ shell: Boolean(current), dead, relocated, why: standing?.at === 'closed' ? standing.why : null, drawsFooter, project: spaceKey ? projectShell : null }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current?.key, Boolean(current), cover === null, dead, relocated, standing?.at === 'closed' ? standing.why : null, drawsFooter],
+    [current?.key, Boolean(current), cover === null, dead, relocated, standing?.at === 'closed' ? standing.why : null, drawsFooter, spaceKey, projectShell],
   )
   const itemsKey = JSON.stringify(items)
   useEffect(() => {
@@ -369,7 +425,7 @@ export function Shells({
   useEffect(() => () => header?.([]), [header])
   useEffect(() => {
     if (!presses) return
-    presses.current = ({ item, place }) =>
+    presses.current = ({ item, place, value }) =>
       place === 'footer'
         ? item === FOOTER_TRY_AGAIN
           ? knock()
@@ -378,7 +434,9 @@ export function Shells({
             : 'That is not in this footer.'
         : item === 'new-shell'
           ? restartRef.current()
-          : 'That is not something a terminal has.'
+          : item === PROJECT_SHELL
+            ? toggleRef.current(value)
+            : 'That is not something a terminal has.'
     return () => {
       presses.current = null
     }

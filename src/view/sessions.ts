@@ -47,6 +47,18 @@
  * If somebody wants a shell per epic they can say so; this file will not
  * quietly give them one.
  *
+ * ## And since protocol 2.133.0, by space
+ *
+ * What the paragraph above says of an epic was true while an epic shared the
+ * project's one working tree. A space now has a worktree of its own (the host
+ * makes it when work starts there), and a module's instance belongs to the
+ * space, not the kehikko. So a shell is the SPACE's: one per space, opened in
+ * the space's work folder — the project's folder when it has none — and the
+ * same shell whichever kehikko shows the space. The root space is the
+ * project's shell, the one every shell was before, and from any space the
+ * header's Project shell shows it. Picked children are still not a key. See
+ * `wanted`.
+ *
  * ## What happens to a running command
  *
  * Nothing. A session is never closed because the canvas looked elsewhere.
@@ -99,13 +111,16 @@
  * without a browser, a pty or a socket in the room.
  */
 
-import { projectKey } from 'kehikot-module-protocol'
+import { instanceKeyOf, projectKey, spaceIdsOf } from 'kehikot-module-protocol'
+
+/** This module's id, as an instance key spells it (`manifest.ts` says the same). */
+const ID = 'kehikot.terminal'
 
 /** A session's place: the project's folder, or null for the home directory. */
 export type Key = string | null
 
 /** How many sessions the page holds at once, the one on screen included. */
-export const MOST_KEPT = 8
+export const MOST_KEPT = 12
 
 /*
  * ## A project is known by its id, and its folder can move
@@ -161,26 +176,54 @@ export const NOTHING_HELD: Held = { sessions: [], shown: null }
 
 /**
  * What the canvas said, reduced to the facts a shell is about: which project
- * (`key`) and where its folder is (`at`).
+ * and space (`key`) and the folder it opens in (`at`).
  *
  * `null` means "nothing is decided yet" and is different from `{ at: null }`,
  * which means "the home directory": the first is a page that has not heard
  * whether it is framed and must not spawn, the second is a page that knows
  * nobody is going to name a project. The `where` a module gets from the
  * protocol client has exactly those three states, and the middle one lasts
- * under a second.
+ * under a second. A space whose work folder is still being asked for (`folder`
+ * undefined) is also "not decided yet": a shell opened in the project's folder
+ * and then told its space has a worktree of its own would read as a folder
+ * renamed under it.
  *
- * `epic` is not read. That is the decision, not an omission — see the essay
- * at the top.
+ * ## A shell per space (protocol 2.133.0)
+ *
+ * A module's instance belongs to the SPACE, not the kehikko, and a terminal's
+ * instance is its shell: the key is the project and the space's instance key
+ * (`instanceKeyOf`), so a kehikko swap shows the same shell and another space
+ * shows its own. A space is its worktree, so its shell opens in the space's own
+ * work folder (`folder`, which the page asks this module's server for:
+ * `folder.ts`), and in the project's folder when it has none. Every space the
+ * same way, the root space (the whole project) included: its shell is the
+ * project's, the one every shell was before, and any space reaches it with the
+ * header's Project shell, which shows the root space's instance.
+ *
+ * `epic` is still not read on its own: the space is. Picked children do not
+ * make another shell; the space they were picked in does.
  */
 export function wanted(
   where: 'listening' | 'unhosted' | 'hosted',
-  context: { projectPath: string | null; projectId?: string | null } | null,
+  context: {
+    projectPath: string | null
+    projectId?: string | null
+    space?: { path: readonly { id: string }[] } | null
+    instance?: { key: string } | null
+  } | null,
+  folder?: string | null,
 ): { key: Key; at: Key } | null {
   if (where === 'listening') return null
   const at = context?.projectPath ?? null
   if (at === null) return { key: null, at: null }
-  return { key: projectKey({ projectId: context?.projectId ?? null, projectPath: at })?.key ?? at, at }
+  if (folder === undefined) return null
+  const known = projectKey({ projectId: context?.projectId ?? null, projectPath: at })?.key ?? at
+  return { key: `${known}|${instanceKeyOf(context, ID)}`, at: folder ?? at }
+}
+
+/** The space a context stands in, by ids (`[]` for the root): what the page asks a work folder for. */
+export function spaceOf(context: { space?: { path: readonly { id: string }[] } | null; instance?: { space: readonly string[] } | null } | null): string[] {
+  return context?.instance ? [...context.instance.space] : spaceIdsOf(context?.space ?? null)
 }
 
 /** The string a session is known by, for React keys and for the trace. Stable across a relink. */

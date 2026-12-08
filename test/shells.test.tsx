@@ -378,3 +378,57 @@ describe('the footer the host draws, and the strip the page draws otherwise', ()
     expect(pressFooter('dismiss-renamed')).toBe('There is no renamed folder to dismiss.')
   })
 })
+
+/* Protocol 2.133.0: a module's instance belongs to the space, not the kehikko, and a terminal's instance is its shell. */
+describe('a shell per space', () => {
+  const WT = '/Users/someone/Projects/a-worktrees/billing'
+  const folderOf = (space: readonly string[]) => (space.join('/') === 'billing' ? WT : null)
+  const seen = (container: HTMLElement) => {
+    const { terminals, shown } = onScreen(container)
+    return { terminals, shown }
+  }
+
+  test('a kehikko swap keeps the space’s shell: the same instance is the same shell, untouched', () => {
+    const instance = { key: 'billing:kehikot.terminal' }
+    const { container, rerender } = render(<Hosted projectPath={A} space={['billing']} instance={instance} folderOf={folderOf} />)
+    expect(seen(container)).toEqual({ terminals: [WT], shown: [WT] })
+    /* Another kehikko showing the same space: the host sends the same instance (a new object); nothing moves. */
+    rerender(<Hosted projectPath={A} space={['billing']} instance={{ ...instance }} folderOf={folderOf} />)
+    expect(seen(container)).toEqual({ terminals: [WT], shown: [WT] })
+    expect(mounted).toEqual([WT])
+    expect(unmounted).toEqual([])
+  })
+
+  test('two spaces are two shells, the root space’s is the project’s, and moving between them closes nothing', () => {
+    const { container, rerender } = render(<Hosted projectPath={A} folderOf={folderOf} />)
+    expect(seen(container)).toEqual({ terminals: [A], shown: [A] })
+    rerender(<Hosted projectPath={A} space={['billing']} folderOf={folderOf} />)
+    expect(seen(container)).toEqual({ terminals: [A, WT], shown: [WT] })
+    rerender(<Hosted projectPath={A} folderOf={folderOf} />)
+    expect(seen(container)).toEqual({ terminals: [A, WT], shown: [A] })
+    expect(unmounted).toEqual([])
+  })
+
+  test('a space whose folder is still asked for opens nothing yet', () => {
+    const { container, rerender } = render(<Hosted projectPath={A} folderOf={folderOf} />)
+    rerender(<Hosted projectPath={A} space={['billing']} folderOf={() => undefined} />)
+    expect(seen(container)).toEqual({ terminals: [A], shown: [A] })
+  })
+
+  test('Project shell shows the project’s shell in a space, and back, closing nothing', () => {
+    const { container } = render(<Hosted projectPath={A} space={['billing']} folderOf={folderOf} />)
+    const toggle = () => declared.at(-1)?.find((one) => one.id === 'project-shell')
+    expect(toggle()).toMatchObject({ kind: 'toggle', checked: false })
+    act(() => void presses.current?.({ item: 'project-shell', value: true }))
+    expect(seen(container)).toEqual({ terminals: [WT, A], shown: [A] })
+    expect(toggle()).toMatchObject({ checked: true })
+    act(() => void presses.current?.({ item: 'project-shell', value: false }))
+    expect(seen(container)).toEqual({ terminals: [WT, A], shown: [WT] })
+    expect(unmounted).toEqual([])
+  })
+
+  test('the root space offers no Project shell: it is the project’s shell', () => {
+    render(<Hosted projectPath={A} />)
+    expect(declared.at(-1)?.map((one) => one.id)).toEqual(['new-shell'])
+  })
+})

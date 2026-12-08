@@ -19,6 +19,12 @@ export const rows = [
     state: true,
   },
   {
+    name: 'a space’s shell, in its worktree',
+    header: headerItems({ shell: true, dead: false, relocated: false, why: null, drawsFooter: true, project: false }),
+    footer: footerItems({ cover: null, shell: true, name: NAME, status: { ...status(null), cwd: '/Users/me/project-worktrees/billing', shown: '~/project-worktrees/billing' } }),
+    state: true,
+  },
+  {
     name: 'a command running, the folder renamed',
     header: headerItems({ shell: true, dead: false, relocated: true, why: null, drawsFooter: true }),
     footer: footerItems({ cover: null, shell: true, name: NAME, status: status('vim'), renamed: '~/renamed' }),

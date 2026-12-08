@@ -38,6 +38,51 @@
     "state": true
   },
   {
+    "name": "a space’s shell, in its worktree",
+    "header": [
+      {
+        "kind": "run",
+        "id": "new-shell",
+        "label": "New shell",
+        "icon": "terminal",
+        "state": "idle",
+        "result": null,
+        "disabled": "The shell here is still running.",
+        "confirm": false
+      },
+      {
+        "kind": "toggle",
+        "id": "project-shell",
+        "label": "Project shell",
+        "icon": "folder",
+        "checked": false
+      }
+    ],
+    "footer": [
+      {
+        "kind": "text",
+        "id": "state",
+        "text": "Idle",
+        "tooltip": "zsh is waiting at its prompt."
+      },
+      {
+        "kind": "text",
+        "id": "cwd",
+        "text": "~/project-worktrees/billing",
+        "tooltip": "/Users/me/project-worktrees/billing"
+      },
+      {
+        "kind": "text",
+        "id": "shell",
+        "text": "zsh",
+        "align": "end",
+        "optional": true,
+        "tooltip": "The shell: zsh"
+      }
+    ],
+    "state": true
+  },
+  {
     "name": "a command running, the folder renamed",
     "header": [
       {

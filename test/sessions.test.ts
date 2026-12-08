@@ -39,7 +39,8 @@ describe('what the canvas says, reduced to what a shell is about', () => {
   })
 
   test('framed with a project means that project', () => {
-    expect(wanted('hosted', { projectPath: A })).toEqual({ key: A, at: A })
+    /* Its root space's shell (protocol 2.133.0), once the space's folder is known: none, so the project's. */
+    expect(wanted('hosted', { projectPath: A }, null)).toEqual({ key: `${A}|:kehikot.terminal`, at: A })
   })
 
   test('framed with no project open means home, and that is a decision rather than a wait', () => {
@@ -52,7 +53,7 @@ describe('what the canvas says, reduced to what a shell is about', () => {
        only `projectPath` — the type itself refuses to look. */
     const withEpic = { projectPath: A, epic: 'ship-it' }
     const withAnother = { projectPath: A, epic: 'something-else' }
-    expect(wanted('hosted', withEpic)).toEqual(wanted('hosted', withAnother))
+    expect(wanted('hosted', withEpic, null)).toEqual(wanted('hosted', withAnother, null))
   })
 })
 
@@ -165,8 +166,9 @@ describe('a project known by its id, whose folder is renamed while its shell run
   const RENAMED = '/Users/someone/Projects/a-renamed'
 
   test('the id is the key when the host sends one, and the folder is still where it opens', () => {
-    expect(wanted('hosted', { projectPath: A, projectId: ID })).toEqual({ key: ID, at: A })
-    expect(wanted('hosted', { projectPath: A, projectId: null })).toEqual({ key: A, at: A })
+    /* Since protocol 2.133.0 the key is the project's and its space's instance key beside it (`spaces.test.ts`). */
+    expect(wanted('hosted', { projectPath: A, projectId: ID }, null)).toEqual({ key: `${ID}|:kehikot.terminal`, at: A })
+    expect(wanted('hosted', { projectPath: A, projectId: null }, null)).toEqual({ key: `${A}|:kehikot.terminal`, at: A })
   })
 
   test('the same id at a new folder is a relink: the same session, still opened where it was, told where it is now', () => {
