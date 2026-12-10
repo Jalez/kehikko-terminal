@@ -121,18 +121,9 @@ describe('the beacon', () => {
     const was = globalThis.fetch
     const wasSource = (globalThis as { EventSource?: unknown }).EventSource
     const opened: string[] = []
-    /* The page's EventSource, kept: the stream is opened once, with the ticket in its query. */
-    ;(globalThis as { EventSource?: unknown }).EventSource = class {
-      readyState = 1
-      onmessage: unknown = null
-      onerror: unknown = null
-      onopen: unknown = null
-      constructor(url: string) {
-        opened.push(url)
-      }
-      addEventListener() {}
-      close() {}
-    }
+    /* The page's stream is read with `fetch` since protocol 2.152.0 (`StreamSource`), and held open:
+       it is opened once, with the ticket in its query and in the header every read carries. */
+    const streamHeaders: Record<string, string>[] = []
     /* The ticket this process printed into the page, where the protocol's `ask` reads it. */
     const island = document.createElement('script')
     island.id = 'ticket'
@@ -140,6 +131,11 @@ describe('the beacon', () => {
     island.textContent = JSON.stringify('a-ticket')
     document.body.appendChild(island)
     globalThis.fetch = ((url: string, init?: { body?: string; headers?: Record<string, string>; keepalive?: boolean }) => {
+      if (String(url).includes('/api/trace/page/events')) {
+        opened.push(String(url))
+        streamHeaders.push(Object.fromEntries(new Headers(init?.headers).entries()))
+        return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} }), { headers: { 'content-type': 'text/event-stream' } }))
+      }
       sent.push({
         url,
         body: init?.body === undefined ? null : JSON.parse(init.body),
@@ -151,9 +147,11 @@ describe('the beacon', () => {
 
     try {
       watchThisPage()
+      for (let waited = 0; waited < 1000 && opened.length === 0; waited += 10) await new Promise((done) => setTimeout(done, 10))
       expect(opened).toHaveLength(1)
-      expect(opened[0]).toStartWith('/api/trace/page/events?')
+      expect(new URL(opened[0]!, 'http://x').pathname).toBe('/api/trace/page/events')
       expect(new URL(opened[0]!, 'http://x').searchParams.get('ticket')).toBe('a-ticket')
+      expect(streamHeaders[0]?.['x-module-ticket']).toBe('a-ticket')
 
       /* Real timers, deliberately: the value is that a real `setInterval` really
          decides. What the cases above noted goes first, twenty lines a tick,
