@@ -119,39 +119,34 @@ describe('the beacon', () => {
   test('presence is one held stream; notes go when there are notes and carry the ticket; nothing goes on a clock while no shell is open', async () => {
     const sent: { url: string; body: unknown; headers: Record<string, string>; keepalive: boolean }[] = []
     const was = globalThis.fetch
-    const wasSource = (globalThis as { EventSource?: unknown }).EventSource
-    const opened: string[] = []
-    /* The page's stream is read with `fetch` since protocol 2.152.0 (`StreamSource`), and held open:
-       it is opened once, with the ticket in its query and in the header every read carries. */
-    const streamHeaders: Record<string, string>[] = []
     /* The ticket this process printed into the page, where the protocol's `ask` reads it. */
     const island = document.createElement('script')
     island.id = 'ticket'
     island.type = 'application/json'
     island.textContent = JSON.stringify('a-ticket')
     document.body.appendChild(island)
+    /* The protocol reads a stream with `fetch` (2.152.0), so the held stream arrives here too:
+       answered as a stream that stays open, as the server's does. */
     globalThis.fetch = ((url: string, init?: { body?: string; headers?: Record<string, string>; keepalive?: boolean }) => {
-      if (String(url).includes('/api/trace/page/events')) {
-        opened.push(String(url))
-        streamHeaders.push(Object.fromEntries(new Headers(init?.headers).entries()))
-        return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} }), { headers: { 'content-type': 'text/event-stream' } }))
-      }
       sent.push({
         url,
         body: init?.body === undefined ? null : JSON.parse(init.body),
         headers: Object.fromEntries(new Headers(init?.headers).entries()),
         keepalive: init?.keepalive === true,
       })
+      if (url.startsWith('/api/trace/page/events')) {
+        return Promise.resolve(new Response(new ReadableStream({ start() {} }), { headers: { 'content-type': 'text/event-stream' } }))
+      }
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } }))
     }) as typeof fetch
 
     try {
       watchThisPage()
-      for (let waited = 0; waited < 1000 && opened.length === 0; waited += 10) await new Promise((done) => setTimeout(done, 10))
+      /* The stream is opened once, with the ticket in the header every module uses, never in its URL. */
+      const opened = sent.filter((one) => one.url.startsWith('/api/trace/page/events'))
       expect(opened).toHaveLength(1)
-      expect(new URL(opened[0]!, 'http://x').pathname).toBe('/api/trace/page/events')
-      expect(new URL(opened[0]!, 'http://x').searchParams.get('ticket')).toBe('a-ticket')
-      expect(streamHeaders[0]?.['x-module-ticket']).toBe('a-ticket')
+      expect(opened[0]?.headers['x-module-ticket']).toBe('a-ticket')
+      expect(new URL(opened[0]!.url, 'http://x').searchParams.get('ticket')).toBeNull()
 
       /* Real timers, deliberately: the value is that a real `setInterval` really
          decides. What the cases above noted goes first, twenty lines a tick,
@@ -186,7 +181,6 @@ describe('the beacon', () => {
     } finally {
       island.remove()
       globalThis.fetch = was
-      ;(globalThis as { EventSource?: unknown }).EventSource = wasSource
     }
   }, 16000)
 })
