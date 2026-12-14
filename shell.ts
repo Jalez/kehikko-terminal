@@ -4,7 +4,7 @@ import { homedir, userInfo } from 'node:os'
 import type { Duplex } from 'node:stream'
 
 import type { RunSockets } from 'kehikot-module-protocol/run'
-import { mintTicket, personEnv, sameTicket } from 'kehikot-module-protocol/serve'
+import { launched, launchSecret, mintTicket, personEnv, sameTicket } from 'kehikot-module-protocol/serve'
 
 import { spawnPty, type Pty } from './pty.ts'
 import { statusFrame, statusOf, statusWatch, type ShellStatus } from './status.ts'
@@ -95,10 +95,18 @@ export interface Fenced {
  * `Host` is checked against the same list for DNS rebinding: a name that
  * resolves to 127.0.0.1 would otherwise let a page on `evil.example` reach this
  * port with its own origin intact.
+ *
+ * Started by a host that keeps a launch secret (protocol 2.148.0), the handshake
+ * also carries the person's session cookie — the one the module set on its own
+ * origin when its frame opened (`frameCodes`) — or the secret itself. A browser
+ * sends the cookie on a same-site WebSocket handshake; another account or a
+ * container on this machine can forge an `Origin`, but cannot read the secret.
+ * Without a secret (an older host, or started by hand) nothing more is asked.
  */
 export function fenced(
-  headers: { origin?: string; host?: string },
+  headers: { origin?: string; host?: string; cookie?: string; authorization?: string },
   port: number,
+  secret: string | null = launchSecret(),
 ): Fenced {
   const allowed = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`])
 
@@ -118,6 +126,13 @@ export function fenced(
     return {
       ok: false,
       why: `That request asked for host ${host ?? '(none)'}, which is not this module's address. A name that resolves here is still not here.`,
+    }
+  }
+
+  if (!launched(headers, secret, true)) {
+    return {
+      ok: false,
+      why: 'That handshake carried neither the session Kehikot gives this module’s page nor its launch key, so it was not opened from the person’s own Kehikot.',
     }
   }
 
@@ -414,7 +429,12 @@ export function serveTerminals(server: Upgradable, port: number, log: (line: str
       if (url.pathname !== '/terminal') return
 
       const gate = fenced(
-        { origin: request.headers.origin, host: request.headers.host },
+        {
+          origin: request.headers.origin,
+          host: request.headers.host,
+          cookie: request.headers.cookie,
+          authorization: request.headers.authorization,
+        },
         port,
       )
       if (!gate.ok) {

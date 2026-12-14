@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
-import { utf8Locale } from 'kehikot-module-protocol/serve'
+import { mintLaunchSecret, sessionCookie, utf8Locale } from 'kehikot-module-protocol/serve'
 import { command, fenced, openable, opening, sayable, shellEnv } from '../shell.ts'
 
 /**
@@ -45,6 +45,32 @@ describe('who may open a terminal', () => {
 
   test('another port on this same machine is still another origin', () => {
     expect(fenced({ origin: 'http://127.0.0.1:7860', host: `127.0.0.1:${PORT}` }, PORT).ok).toBe(false)
+  })
+})
+
+describe('the launch secret at the handshake (protocol 2.148.0)', () => {
+  const SECRET = mintLaunchSecret()
+  const cookie = sessionCookie(SECRET).split(';')[0]!
+
+  test('without a secret (an older host, or started by hand) nothing changes', () => {
+    expect(fenced(OK, PORT, null).ok).toBe(true)
+  })
+
+  test('with one, a perfect Origin alone is not enough: a forged one is refused', () => {
+    const said = fenced(OK, PORT, SECRET)
+    expect(said.ok).toBe(false)
+    expect(said.why).toContain('Kehikot')
+    expect(fenced({ ...OK, cookie: sessionCookie(mintLaunchSecret()).split(';')[0]! }, PORT, SECRET).ok).toBe(false)
+  })
+
+  test('the session cookie on the module’s own origin, or the secret, opens it', () => {
+    expect(fenced({ ...OK, cookie: `other=1; ${cookie}` }, PORT, SECRET).ok).toBe(true)
+    expect(fenced({ ...OK, authorization: `Bearer ${SECRET}` }, PORT, SECRET).ok).toBe(true)
+  })
+
+  test('the cookie never stands in for the Origin or Host checks', () => {
+    expect(fenced({ origin: 'https://evil.example', host: `127.0.0.1:${PORT}`, cookie }, PORT, SECRET).ok).toBe(false)
+    expect(fenced({ origin: `http://127.0.0.1:${PORT}`, host: 'evil.example', cookie }, PORT, SECRET).ok).toBe(false)
   })
 })
 
