@@ -167,8 +167,9 @@ const held = events((path) => (path === PAGE_EVENTS_PATH ? { topic: 'page', init
  * hidden, or lost this server — and the page's `subscribe` notices the close from its side and asks
  * the health check, which is how its cover learns the server went.
  *
- * Ticketed like the beacon, in the query because an `EventSource` sends no header: every open and
- * close writes a line into the ring, and only this module's own page may do that.
+ * Ticketed like the beacon: every open and close writes a line into the ring, and only this module's
+ * own page may do that. The page's stream sends the ticket as `x-module-ticket` (protocol 2.152.0
+ * reads a stream with `fetch`); the query is still read for a page served before that.
  */
 export const stream: Stream = (method, path, query, emit, ticket) => {
   if (path !== PAGE_EVENTS_PATH) return null

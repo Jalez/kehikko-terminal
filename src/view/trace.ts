@@ -1,5 +1,5 @@
 import { framesDriven, requestRealFrame } from './frames.ts'
-import { ask, subscribe, ticket } from 'kehikot-module-protocol/client'
+import { ask, subscribe } from 'kehikot-module-protocol/client'
 
 /**
  * The page's half of the trace, which exists because a frozen page cannot draw
@@ -321,10 +321,11 @@ export function watchThisPage(): void {
    * being hidden, which the server writes into its ring; from this side,
    * `probe` asks the health check when it drops, which is how the cover in
    * `app.tsx` learns the server has gone or is no longer the process that
-   * served this page. The ticket rides the query: an `EventSource` sends no
-   * header.
+   * served this page. The protocol reads the stream with `fetch` (2.152.0),
+   * which sends this page's ticket as `x-module-ticket`, as `ask` does, so it
+   * no longer rides the query.
    */
-  subscribe('/api/trace/page/events', () => {}, { query: { ticket: ticket() }, probe: true })
+  subscribe('/api/trace/page/events', () => {}, { probe: true })
 
   setInterval(() => {
     const now = Date.now()
