@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { Covered, FooterItemInput, HeaderItemInput } from 'kehikot-module-protocol'
 import { probeServer, type FindCount } from 'kehikot-module-protocol/client'
 import { COVER_WORDS, Cover, TRY_AGAIN, coverFor, useHost, useServerStanding, type CoverState } from 'kehikot-module-protocol/client/react'
@@ -12,7 +12,7 @@ import { NOTHING_HELD, dismiss, forget, label, moved, restart, show, spaceOf, wa
 import { note, seen } from './view/trace.ts'
 import { useSpaceFolders, type FolderOf } from './view/space-folder.ts'
 import { Button } from '@/components/ui/button'
-import { HeaderFallback, headerDrawn, rememberHeaderDrawn } from '@/header-fallback'
+import { HeaderFallback, headerFallbackShows } from 'kehikot-module-protocol/client/header-fallback'
 
 /**
  * One press on a header item, or on a footer item (`place: 'footer'`, protocol 2.38.0): nothing or
@@ -71,6 +71,9 @@ const knock = () => void probeServer()
  * module a host reports as broken.
  */
 
+/* Whether the page draws its own header control is decided by `App` (`drawn`, the protocol's rule): where it is asked for, it is drawn. */
+const DECIDED = { where: 'unhosted' } as const
+
 export function App() {
   /**
    * The whole conversation with the host, in one line.
@@ -92,20 +95,11 @@ export function App() {
   const presses = useRef<Press | null>(null)
   /** The search of the shell on screen, for the host's find bar (`TerminalView`). */
   const finder = useMemo(findSlot, [])
-  /* Whether a host has ever pressed a header item: such a host draws the header, and this page draws none of its own. */
-  const [drawn, setDrawn] = useState(headerDrawn)
-  const { where, context, projectPath, projectId, theme, header, footer, drawsFooter, covered, findResult, ready } = useHost(ID, {
+  const { where, drawsHeader, headerPressed, context, projectPath, projectId, theme, header, footer, drawsFooter, covered, findResult, ready } = useHost(ID, {
     /* The host's find bar (protocol 2.69.0): the session on screen searches its screen and scrollback
        (`xtermFind`, protocol 2.74.0, set in the slot by `TerminalView`). No session on screen is nothing to search. */
     onFind: finder.onFind,
-    onPress: (press) => {
-      /* A press on the footer says the host draws the footer; only a header press says it draws the header. */
-      if (press.place !== 'footer') {
-        rememberHeaderDrawn()
-        setDrawn(true)
-      }
-      return presses.current ? presses.current(press) : 'There is no shell here yet.'
-    },
+    onPress: (press) => (presses.current ? presses.current(press) : 'There is no shell here yet.'),
     /*
      * A walk, answered immediately and always with `found: false`.
      *
@@ -145,7 +139,7 @@ export function App() {
 
   /* The space on screen and where its work folder is asked for (protocol 2.133.0: a shell per space; `view/sessions.ts`). */
   const folderOf = useSpaceFolders(where === 'hosted' ? projectPath : null)
-  return <Shells theme={theme} where={where} projectPath={projectPath} projectId={projectId} space={spaceOf(context)} instance={context?.instance ?? null} folderOf={folderOf}cover={cover} header={header} presses={presses} drawn={where === 'hosted' && drawn} footer={footer} drawsFooter={where === 'hosted' && drawsFooter === true} covered={covered} finder={finder} onFound={findResult} onDrawn={ready} />
+  return <Shells theme={theme} where={where} projectPath={projectPath} projectId={projectId} space={spaceOf(context)} instance={context?.instance ?? null} folderOf={folderOf}cover={cover} header={header} presses={presses} drawn={!headerFallbackShows({ where, drawsHeader, headerPressed })} footer={footer} drawsFooter={where === 'hosted' && drawsFooter === true} covered={covered} finder={finder} onFound={findResult} onDrawn={ready} />
 }
 
 /**
@@ -229,7 +223,7 @@ export function Shells({
   header?: (items: HeaderItemInput[]) => void
   /** Where the page puts what takes a press on one of them. */
   presses?: MutableRefObject<Press | null>
-  /** Whether a host has pressed one: such a host draws the header. */
+  /** Whether a host draws the header, so the page draws no control of its own (the protocol's rule, `headerFallbackShows`). */
   drawn?: boolean
   /** Declare the footer items, whole (`kehikot.footer`, protocol 2.38.0). Called only when `drawsFooter`. */
   footer?: (items: FooterItemInput[]) => void
@@ -464,7 +458,7 @@ export function Shells({
     <div data-kehikot-page className="text-foreground relative flex h-dvh min-h-0 flex-col">
       {/* The page's own way to New shell, only for a page no host draws for, and only while the shell is gone. */}
       {dead && current && !cover && !drawn ? (
-        <HeaderFallback items={items} onPress={(press) => presses?.current?.(press) ?? restartRef.current()} className="absolute top-1 right-3" />
+        <HeaderFallback host={DECIDED} items={items} onPress={(press) => presses?.current?.(press) ?? restartRef.current()} className="absolute top-1 right-3" />
       ) : null}
       {/* The shared cover, whole, only while there is no shell to look at —
           which is the moment before the canvas has been heard from. Once a
