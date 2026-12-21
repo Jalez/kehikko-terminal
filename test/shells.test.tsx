@@ -1,3 +1,4 @@
+import { journeys } from '../behaviour/steps.ts'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { act, cleanup, render } from '@testing-library/react'
 import { useEffect } from 'react'
@@ -6,6 +7,8 @@ import type { HeaderItemInput } from 'kehikot-module-protocol'
 
 import type { ShellStatus } from '../src/view/status-frame.ts'
 import type { Standing } from '../src/view/terminal-view.tsx'
+
+const { journey, runJourneys } = journeys('shells.test.tsx.feature')
 
 /**
  * The component that keeps a shell per project, rendered with a stand-in for
@@ -106,8 +109,9 @@ describe('a shell per project', () => {
     expect(mounted).toEqual([])
   })
 
-  test('unframed, one shell opens at home', () => {
+  journey('I open Terminal on its own', 'a shell starts at home', function* () {
     const { container } = render(<Shells theme="light" where="unhosted" projectPath={null} />)
+    yield
     expect(onScreen(container)).toEqual({ terminals: ['home'], shown: ['home'], hidden: [false] })
   })
 
@@ -156,21 +160,23 @@ describe('a shell per project', () => {
     expect(mounted).toEqual([])
   })
 
-  test('coming back shows the same session rather than a new one', () => {
+  journey('I return to a project', 'my existing session reappears', function* () {
     const { container, rerender } = render(<Shells theme="light" where="hosted" projectPath={A} />)
     rerender(<Shells theme="light" where="hosted" projectPath={B} />)
     rerender(<Shells theme="light" where="hosted" projectPath={A} />)
+    yield
     expect(onScreen(container)).toEqual({ terminals: [A, B], shown: [A], hidden: [false, true] })
     expect(mounted).toEqual([A, B])
     expect(unmounted).toEqual([])
   })
 
-  test('a new session is told its own project folder, which is where it opens', () => {
+  journey('I open a project shell', 'it starts in the project folder', function* () {
     const { container, rerender } = render(<Shells theme="light" where="hosted" projectPath={A} />)
     rerender(<Shells theme="light" where="hosted" projectPath={B} />)
     /* Each stand-in was rendered with `at` equal to its folder — the attribute
        is that prop, verbatim — and `TerminalView` sends `at` as `cwd` in the
        opening frame, which `openable` in shell.ts spawns into. */
+    yield
     expect(onScreen(container).terminals).toEqual([A, B])
   })
 })
@@ -191,8 +197,9 @@ describe('an epic is not a key', () => {
 })
 
 describe('when a shell dies', () => {
-  test('New shell is the header’s Run item: disabled while the shell runs, failed and pressable once it has ended, and it replaces just that session', () => {
+  journey('I use New shell from the header', 'it is available only after the shell ends', function* () {
     const { container, rerender } = render(<Hosted projectPath={A} />)
+    yield
     expect(latest()).toMatchObject({ kind: 'run', label: 'New shell', state: 'idle', disabled: 'The shell here is still running.' })
     expect(String(press('new-shell'))).toContain('still running')
     expect(unmounted).toEqual([])
@@ -278,9 +285,10 @@ describe('a project folder renamed while its shell runs', () => {
     expect(unmounted).toEqual([])
   })
 
-  test('New shell after a rename opens the next shell in the new folder', () => {
+  journey('I start a new shell after a rename', 'it opens in the renamed folder', function* () {
     const { container, rerender } = render(<Hosted projectPath={A} projectId={ID} />)
     rerender(<Hosted projectPath={RENAMED} projectId={ID} />)
+    yield
     expect(press('new-shell')).toBe(true)
     expect(unmounted).toEqual([A])
     expect(mounted).toEqual([A, RENAMED])
@@ -334,7 +342,7 @@ describe('the footer the host draws, and the strip the page draws otherwise', ()
     expect(footers.at(-1)).toEqual([])
   })
 
-  test('Try again pressed in the footer asks whether the server is there, and is taken', () => {
+  journey('I retry from the footer', 'Terminal checks the server again', function* () {
     const asked: string[] = []
     const had = globalThis.fetch
     globalThis.fetch = ((url: string) => {
@@ -343,7 +351,9 @@ describe('the footer the host draws, and the strip the page draws otherwise', ()
     }) as unknown as typeof fetch
     try {
       render(<Hosted projectPath={A} cover="down" footer={footer} drawsFooter />)
-      expect(pressFooter('try-again')).toBeUndefined()
+      const reply = pressFooter('try-again')
+      yield
+      expect(reply).toBeUndefined()
       expect(asked.length).toBeGreaterThan(0)
       expect(pressFooter('new-shell')).toBe('That is not in this footer.')
     } finally {
@@ -351,10 +361,11 @@ describe('the footer the host draws, and the strip the page draws otherwise', ()
     }
   })
 
-  test('what is going on in the shell on screen: busy or idle, its folder and the shell, read again as it changes', () => {
+  journey('I check the running shell', 'the footer reports activity and location', function* () {
     render(<Hosted projectPath={A} footer={footer} drawsFooter />)
     act(() => tell.get(A)?.({ at: 'live' }))
     act(() => report.get(A)?.({ cwd: A, shown: A, shell: 'zsh', busy: null }))
+    yield
     expect(footers.at(-1)).toMatchObject([{ id: 'state', text: 'Idle' }, { id: 'cwd', text: A }, { id: 'shell', text: 'zsh' }])
     act(() => report.get(A)?.({ cwd: `${A}/src`, shown: `${A}/src`, shell: 'zsh', busy: 'vim' }))
     expect(footers.at(-1)).toMatchObject([{ id: 'state', text: 'Running vim' }, { id: 'cwd', text: `${A}/src` }, { id: 'shell' }])
@@ -399,8 +410,9 @@ describe('a shell per space', () => {
     expect(unmounted).toEqual([])
   })
 
-  test('two spaces are two shells, the root space’s is the project’s, and moving between them closes nothing', () => {
+  journey('I switch between spaces', 'their shells stay separate and open', function* () {
     const { container, rerender } = render(<Hosted projectPath={A} folderOf={folderOf} />)
+    yield
     expect(seen(container)).toEqual({ terminals: [A], shown: [A] })
     rerender(<Hosted projectPath={A} space={['billing']} folderOf={folderOf} />)
     expect(seen(container)).toEqual({ terminals: [A, WT], shown: [WT] })
@@ -415,9 +427,10 @@ describe('a shell per space', () => {
     expect(seen(container)).toEqual({ terminals: [A], shown: [A] })
   })
 
-  test('Project shell shows the project’s shell in a space, and back, closing nothing', () => {
+  journey('I toggle Project shell in a space', 'I can return to the space shell', function* () {
     const { container } = render(<Hosted projectPath={A} space={['billing']} folderOf={folderOf} />)
     const toggle = () => declared.at(-1)?.find((one) => one.id === 'project-shell')
+    yield
     expect(toggle()).toMatchObject({ kind: 'toggle', checked: false })
     act(() => void presses.current?.({ item: 'project-shell', value: true }))
     expect(seen(container)).toEqual({ terminals: [WT, A], shown: [A] })
@@ -432,3 +445,5 @@ describe('a shell per space', () => {
     expect(declared.at(-1)?.map((one) => one.id)).toEqual(['new-shell'])
   })
 })
+
+runJourneys()

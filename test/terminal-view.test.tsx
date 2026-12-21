@@ -1,6 +1,9 @@
+import { journeys } from '../behaviour/steps.ts'
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
 import { act, cleanup, render } from '@testing-library/react'
 import { StrictMode } from 'react'
+
+const { journey, runJourneys } = journeys('terminal-view.test.tsx.feature')
 
 /**
  * The real `TerminalView`, with a stand-in emulator and a stand-in socket, and
@@ -231,7 +234,7 @@ describe('every byte the shell says is written once', () => {
 })
 
 describe('the pty is told a size once the box holds still', () => {
-  test('a box that moves for a while — the host grid animating a fold — is one resize, at the size it ended at', async () => {
+  journey('I resize a terminal through a moving layout', 'the shell follows the settled size', async function* () {
     render(<TerminalView theme="light" at="/p/a" shown />)
     await turn()
     sockets[0]!.opens()
@@ -241,6 +244,7 @@ describe('the pty is told a size once the box holds still', () => {
       await turn(15)
     }
     await turn(SETTLE_MS + 20)
+    yield
     expect(sockets[0]!.resizes).toEqual([{ r: { cols: 78, rows: 30 } }])
   })
 
@@ -275,12 +279,13 @@ describe('the host\u2019s header and footer revealed over the shell (protocol 2.
 })
 
 describe('find and drawn, as the host asks them (protocols 2.70.0 and 2.74.0)', () => {
-  test('the view on screen puts its search in the slot: the addon is asked, close clears, and it leaves with the view', async () => {
+  journey('I search the visible terminal', 'the visible emulator receives the search', async function* () {
     const { findSlot } = await import('kehikot-module-protocol/client/find')
     const slot = findSlot()
     searched.length = 0
     const view = render(<TerminalView theme="light" at="/p/a" shown finder={slot} />)
     await turn()
+    yield
     expect(await slot.onFind('needle', { caseSensitive: true, wholeWord: false, direction: 'prev' })).toEqual({ total: 0, current: 0 })
     expect(searched.at(-1)).toMatchObject({ how: 'prev', query: 'needle', options: { caseSensitive: true, wholeWord: false } })
     expect(await slot.onFind('', { caseSensitive: false, wholeWord: false, direction: 'close' })).toBeUndefined()
@@ -299,3 +304,5 @@ describe('find and drawn, as the host asks them (protocols 2.70.0 and 2.74.0)', 
     expect(drawn).toBeGreaterThan(0)
   })
 })
+
+runJourneys()

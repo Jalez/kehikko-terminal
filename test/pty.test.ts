@@ -1,6 +1,9 @@
+import { journeys } from '../behaviour/steps.ts'
 import { describe, expect, test } from 'bun:test'
 
 import { spawnPty, underBun } from '../pty.ts'
+
+const { journey, runJourneys } = journeys('pty.test.ts.feature')
 
 /**
  * The pty the built server uses: Bun's own. These run a real process on a real
@@ -12,7 +15,7 @@ describe('spawnPty under Bun', () => {
     expect(underBun).toBe(true)
   })
 
-  test('a program sees its size, a resize, Unicode whole, and its exit code', async () => {
+  journey('I type Unicode and resize a live terminal', 'the program receives intact input and reports its size and exit code', async function* () {
     const pty = await spawnPty('/bin/sh', ['-c', 'stty size; read line; stty size; printf "%s\\n" "$line"; exit 3'], {
       name: 'xterm-256color',
       cols: 90,
@@ -28,6 +31,7 @@ describe('spawnPty under Bun', () => {
     for (let i = 0; i < 100 && !out.includes('30 90'); i++) await Bun.sleep(10)
     pty.resize(132, 43)
     pty.write('héllo ✓ 日本 🎉\r')
+    yield
     expect(await exited).toBe(3)
     expect(out).toContain('30 90')
     expect(out).toContain('43 132')
@@ -42,3 +46,5 @@ describe('spawnPty under Bun', () => {
     expect(typeof (await exited)).toBe('number')
   })
 })
+
+runJourneys()
