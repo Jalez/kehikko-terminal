@@ -1,3 +1,4 @@
+import { journeys } from '../behaviour/steps.ts'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -12,6 +13,8 @@ import {
   wanted,
   type Held,
 } from '../src/view/sessions.ts'
+
+const { journey, runJourneys } = journeys('sessions.test.ts.feature')
 
 /**
  * Which shell is shown, decided without a browser.
@@ -137,12 +140,13 @@ describe('the bound, which is what stops this being a leak', () => {
     expect(held.sessions).toHaveLength(MOST_KEPT)
   })
 
-  test('one more evicts the least recently shown, never the one on screen', () => {
+  journey('I exceed the session limit', 'the least recently shown session is evicted', function* () {
     let held: Held = NOTHING_HELD
     for (let n = 0; n < MOST_KEPT; n += 1) held = show(held, project(n), n).held
     /* Look at the oldest again so it is no longer the oldest. */
     held = show(held, project(0), 100).held
     const { held: after, evicted } = show(held, project(MOST_KEPT), 101)
+    yield
     expect(after.sessions).toHaveLength(MOST_KEPT)
     expect(evicted.map((s) => s.at)).toEqual([project(1)])
     expect(after.sessions.some((s) => s.at === project(0))).toBe(true)
@@ -206,3 +210,5 @@ describe('a project known by its id, whose folder is renamed while its shell run
     expect(step.held.sessions.map((s) => s.at)).toEqual([A, RENAMED])
   })
 })
+
+runJourneys()
